@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 from axion.data import fetch_data
-from axion.strategies import sma_crossover
+from axion.strategies import sma_crossover, buy_hold, bollinger_mean_reversion
 
 def run_backtest( df: pd.DataFrame, fee_rate: float = 0.001, initial_capital: float = 100_000.0) -> pd.DataFrame:
     if "signal" not in df.columns or "Close" not in df.columns:
@@ -32,6 +32,7 @@ def calculate_metrics(df: pd.DataFrame, trading_days: int = 252) -> dict:
     rolling_peak = df["equity"].cummax()
     drawdown = (df["equity"] - rolling_peak) / rolling_peak
     max_drawdown = drawdown.min()
+    exposure_pct = df["position"].mean() * 100
 
     return {
         "total_return_pct": round(total_return * 100, 2),
@@ -39,16 +40,34 @@ def calculate_metrics(df: pd.DataFrame, trading_days: int = 252) -> dict:
         "sharpe_ratio": round(sharpe_ratio, 2),
         "max_drawdown_pct": round(max_drawdown * 100, 2),
         "total_trades": int(df["trades"].sum()),
+        "exposure_pct": round(exposure_pct, 2)
     }
 
 if __name__ == "__main__":
-    df = fetch_data("BTC-USD", start="2020-01-01", end="2025-12-31")
-    df = sma_crossover(df, 20, 50)
-    bt = run_backtest(df)
+    markets = {
+        "RELIANCE.NS": 252,
+        "BTC-USD": 365,
+    }
 
-    print(f"Starting equity : 100,000\nFinal equity : {bt["equity"].iloc[-1]:,}\nTotal trades : {int(bt["trades"].sum())}\n")
-    print('-'*100)
+    results = []
 
-    metrics = calculate_metrics(bt, trading_days=365)
-    for key, value in metrics.items():
-        print(f"{key}: {value}")
+    for ticker, trading_days in markets.items():
+        df = fetch_data(ticker, start="2020-01-01", end="2025-12-31")
+
+        strategies = {
+            "Buy & Hold": buy_hold(df),
+            "SMA Crossover (20/50)": sma_crossover(df, 20, 50),
+            "Bollinger Mean-Rev": bollinger_mean_reversion(df),
+        }
+
+        for strat_name, strat_df in strategies.items():
+            bt = run_backtest(strat_df)
+            metrics = calculate_metrics(bt, trading_days=trading_days)
+            results.append({
+                "Ticker": ticker,
+                "Strategy": strat_name,
+                **metrics,
+            })
+
+    summary_df = pd.DataFrame(results)
+    print(summary_df.to_string(index=False))
