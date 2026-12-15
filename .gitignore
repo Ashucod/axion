@@ -5,3 +5,5 @@ __pycache__/
 data_cache/
 outputs/
 *.egg-info/
+outputs/
+src/axion/outputs/
