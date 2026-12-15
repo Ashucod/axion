@@ -23,8 +23,12 @@ if fast_window >= slow_window:
     st.error("SMA Fast Window must be smaller than SMA Slow Window.")
     st.stop()
 
+@st.cache_data
+def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
+    return fetch_data(ticker, start=start, end=end)
+
 trading_days = 365 if ticker.endswith("-USD") else 252
-df = fetch_data(ticker, start="2020-01-01", end="2025-12-31")
+df = load_data(ticker, "2020-01-01", "2025-12-31")
 
 strategies = {
     "Buy & Hold": buy_hold(df),
@@ -47,6 +51,15 @@ for name, strat_df in strategies.items():
 
 st.subheader(f"Performance Summary — {ticker}")
 summary_df = pd.DataFrame(results)
+
+best_sharpe = summary_df.loc[summary_df["sharpe_ratio"].idxmax()]
+best_cagr = summary_df.loc[summary_df["cagr_pct"].idxmax()]
+safest = summary_df.loc[summary_df["max_drawdown_pct"].idxmax()]  # closest to 0%
+
+col1, col2, col3 = st.columns(3)
+col1.metric("Highest Sharpe", f"{best_sharpe['sharpe_ratio']}", best_sharpe["Strategy"])
+col2.metric("Highest CAGR", f"{best_cagr['cagr_pct']}%", best_cagr["Strategy"])
+col3.metric("Lowest Drawdown", f"{safest['max_drawdown_pct']}%", safest["Strategy"])
 st.dataframe(summary_df, hide_index=True)
 
 #Interactive Charts
